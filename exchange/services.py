@@ -1,10 +1,11 @@
-"""Database side of the draw. Used by the API now and by the worker (scheduled draws) later.
+"""Database side of the draw. Used by the API and by the worker (scheduled draws).
 
 Each function locks the group row (SELECT ... FOR UPDATE), so two requests
 at the same moment can't draw twice or corrupt a redraw.
 """
 from django.db import transaction
 
+from . import tasks
 from .draw import DrawImpossible, draw, remove_dropout
 from .models import Assignment, Exclusion, Group, Membership
 
@@ -20,6 +21,13 @@ def _excluded(group):
 def _replace_assignments(group, result):
     Assignment.objects.filter(giver__group=group).delete()
     Assignment.objects.bulk_create(Assignment(giver_id=g, receiver_id=r) for g, r in result.items())
+
+
+def _email_after_commit(giver_ids, changed=False):
+    """Queue one email per giver, but only once the transaction is saved,
+    so the worker never reads half-written assignments."""
+    for giver_id in giver_ids:
+        transaction.on_commit(lambda g=giver_id: tasks.send_assignment_email.delay(g, changed=changed))
 
 
 def run_draw(group_id):
@@ -39,12 +47,13 @@ def run_draw(group_id):
         _replace_assignments(group, result)
         group.status = Group.Status.DRAWN
         group.save(update_fields=["status"])
+        _email_after_commit(result)
     return result
 
 
 def remove_member(membership_id):
     """Remove someone. Before the draw: delete them. After: redraw a few people in secret.
-    Returns the giver ids whose assignment changed (they get told in Phase 4)."""
+    Returns the giver ids whose assignment changed; each gets a "changed" email."""
     with transaction.atomic():
         member = Membership.objects.get(pk=membership_id)
         group = Group.objects.select_for_update().get(pk=member.group_id)
@@ -66,4 +75,6 @@ def remove_member(membership_id):
         _replace_assignments(group, after)
         member.active = False
         member.save(update_fields=["active"])
-    return sorted(g for g in after if after[g] != before[g])
+        changed = sorted(g for g in after if after[g] != before[g])
+        _email_after_commit(changed, changed=True)
+    return changed
