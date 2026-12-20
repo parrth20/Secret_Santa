@@ -1,4 +1,4 @@
-# db + redis + web + worker. nginx joins in Phase 6.
+# nginx + web + worker + redis + db: the whole backend on one server.
 name: santa
 services:
   db:
@@ -25,13 +25,31 @@ services:
   web:
     build: .
     env_file: .env
+    # Copy admin CSS/JS into the shared volume, then start the API.
+    command: ["sh", "-c", "python manage.py collectstatic --noinput -v 0 && exec gunicorn santa.wsgi --bind 0.0.0.0:8000 --workers 2"]
+    volumes:
+      - static:/app/staticfiles
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_started
     ports:
-      - "127.0.0.1:8000:8000" # this machine only; nginx will front it later
+      - "127.0.0.1:8000:8000" # this machine only (debugging); the public goes through nginx
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:stable-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx:/etc/nginx/conf.d:ro
+      # Server: certbot's /etc/letsencrypt. Laptop: ops/local-certs (see ops/local-cert.sh).
+      - ${LETSENCRYPT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
+      - static:/static:ro
+    depends_on:
+      - web
     restart: unless-stopped
 
   worker:
@@ -51,3 +69,4 @@ services:
 volumes:
   pgdata:
   redisdata:
+  static:
