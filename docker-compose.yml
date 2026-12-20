@@ -1,0 +1,27 @@
+# Phase 1: db + web. Redis, worker and nginx join in later phases.
+name: santa
+services:
+  db:
+    image: postgres:17-alpine
+    env_file: .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No "ports:" on purpose: Postgres is reachable only inside this docker network.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  web:
+    build: .
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000" # this machine only; nginx will front it later
+    restart: unless-stopped
+
+volumes:
+  pgdata:
