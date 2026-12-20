@@ -80,3 +80,20 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"  # nginx serves this in production
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Queue (Celery). Redis by default; any Celery broker URL works.
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://redis:6379/0")
+CELERY_TASK_ACKS_LATE = True  # if the worker dies mid-job, the job goes back on the queue
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1  # take one job at a time, leave the rest for other workers
+CELERY_BEAT_SCHEDULE = {
+    "run-due-draws": {"task": "exchange.tasks.run_due_draws", "schedule": 300.0},  # every 5 min
+}
+
+# Email. Laptop default prints emails in the worker logs; the server uses SMTP (e.g. Gmail).
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Secret Santa <noreply@localhost>")
