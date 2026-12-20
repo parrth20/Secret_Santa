@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # End-to-end check against a running server: register 3 people, create a group,
 # join, draw, and show each person's own assignment.
-# Usage: ./smoke_test.sh                       (laptop)
-#        ./smoke_test.sh https://your-domain   (server)
+# Usage: ./smoke_test.sh                            (laptop, straight to gunicorn)
+#        INSECURE=1 ./smoke_test.sh https://localhost (laptop, through nginx, self-signed cert)
+#        ./smoke_test.sh https://your-domain        (server)
 set -euo pipefail
 
 API="${1:-http://127.0.0.1:8000}/api"
 J="Content-Type: application/json"
 RUN=$RANDOM  # unique emails on every run
+
+# -k accepts the laptop's self-signed certificate. Never needed on the server.
+K=""; [ "${INSECURE:-}" = 1 ] && K="-k"
+curl() { command curl $K "$@"; }
 
 json() { python3 -c "import sys, json; print(json.load(sys.stdin)['$1'])"; }
 
