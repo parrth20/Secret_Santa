@@ -1,10 +1,11 @@
 from django.contrib import admin
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.http import HttpResponse
-from django.urls import path
+from django.urls import include, path
 
 urlpatterns = [
     path("admin/", admin.site.urls),
+    path("api/", include("exchange.api")),
     # nginx and the load balancer call this to check the app is up.
     path("healthz", lambda request: HttpResponse("ok")),
 ]
