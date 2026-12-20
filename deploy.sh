@@ -11,5 +11,6 @@ ssh "$HOST" 'set -e
   git pull --ff-only
   docker compose up -d --build
   docker compose exec -T web python manage.py migrate --noinput
+  docker compose exec -T nginx nginx -s reload   # pick up nginx/*.conf changes
   docker image prune -f >/dev/null
   docker compose ps'
